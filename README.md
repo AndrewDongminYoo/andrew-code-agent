@@ -12,7 +12,7 @@ The boundaries are listed in full under [v0.1 limitations](#v01-limitations).
 ## Requirements
 
 - macOS. The runtime refuses every other platform.
-- Node.js `^24.20.0` and pnpm `^11.22.0` (compatible updates within the same major version).
+- Node.js `^24.22.3` and pnpm `^12.23.0` (compatible updates within the same major version).
 - Codex `0.172.0` exactly.
   A different version is a Doctor blocker and fails before the App Server starts.
 - A Git worktree to act on, and a clean Git worktree to build the bundle from.
