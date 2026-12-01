@@ -7,10 +7,10 @@
     "andrew-agent": "dist/cli.js"
   },
   "type": "module",
-  "packageManager": "pnpm@11.22.0",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
-    "node": "^24.20.0",
-    "pnpm": "^11.22.0"
+    "node": "^24.22.3",
+    "pnpm": "^12.23.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && cp src/generated/package.json dist/generated/package.json",

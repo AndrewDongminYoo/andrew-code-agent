@@ -1,7 +1,7 @@
 export const PRODUCT_NAME = "andrew-code-agent";
 export const PRODUCT_VERSION = "0.2.0";
-export const REQUIRED_NODE_VERSION = "24.20.0";
-export const REQUIRED_PNPM_VERSION = "11.22.0";
+export const REQUIRED_NODE_VERSION = "24.22.3";
+export const REQUIRED_PNPM_VERSION = "12.23.0";
 export const REQUIRED_CODEX_VERSION = "0.172.0";
 
 // Digest of the two trees the Codex app-server generator owns, measured from
