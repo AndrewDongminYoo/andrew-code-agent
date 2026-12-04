@@ -8,6 +8,7 @@ const generatedPath = /^(?:schemas|src\/generated)\/codex-app-server\//u;
 const summaryStart = "<!-- codex-contract-summary:start -->";
 const summaryEnd = "<!-- codex-contract-summary:end -->";
 const maxInputBytes = 128_000;
+const maxFileMetadataBytes = 64_000;
 const maxPatchChars = 12_000;
 
 function eligible(pull) {
@@ -68,49 +69,56 @@ function buildDiffInput(pull, files) {
       Number(generatedPath.test(left.filename)) -
       Number(generatedPath.test(right.filename)),
   );
+  const selected = [];
+  let metadataRemaining = maxFileMetadataBytes;
+  for (const file of ordered) {
+    const metadata = {
+      path: file.filename,
+      previousPath: file.previous_filename,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      patchCoverage: "unavailable",
+    };
+    const cost = Buffer.byteLength(JSON.stringify(metadata)) + 1;
+    if (cost > metadataRemaining) continue;
+    selected.push({ metadata, patch: file.patch });
+    metadataRemaining -= cost;
+  }
+  const omittedFileMetadata = files.length - selected.length;
   const input = {
     base: pull.base.sha,
     head: pull.head.sha,
-    // Keep the complete file list even when there is no room for every patch.
-    files: ordered.map(
-      ({ filename, previous_filename, status, additions, deletions }) => ({
-        path: filename,
-        previousPath: previous_filename,
-        status,
-        additions,
-        deletions,
-        patchCoverage: "unavailable",
-      }),
-    ),
+    omittedFileMetadata,
+    files: selected.map(({ metadata }) => metadata),
   };
   let remaining = maxInputBytes - Buffer.byteLength(JSON.stringify(input));
   let included = 0;
-  let partial = 0;
-  for (const [index, file] of ordered.entries()) {
-    const item = input.files[index];
-    if (typeof file.patch === "string" && file.patch.length > 0) {
+  let partial = omittedFileMetadata;
+  for (const { metadata, patch: fullPatch } of selected) {
+    if (typeof fullPatch === "string" && fullPatch.length > 0) {
       const patch =
-        file.patch.length > maxPatchChars
-          ? file.patch.slice(
+        fullPatch.length > maxPatchChars
+          ? fullPatch.slice(
               0,
-              file.patch.lastIndexOf("\n", maxPatchChars - 1) + 1,
+              fullPatch.lastIndexOf("\n", maxPatchChars - 1) + 1,
             )
-          : file.patch;
+          : fullPatch;
       const cost = Buffer.byteLength(JSON.stringify(patch)) + 9;
       if (patch && cost <= remaining) {
-        item.patch = patch;
-        item.patchCoverage = patch !== file.patch ? "excerpt" : "included";
+        metadata.patch = patch;
+        metadata.patchCoverage = patch !== fullPatch ? "excerpt" : "included";
         remaining -= cost;
         included++;
       } else {
-        item.patchCoverage = "omitted";
+        metadata.patchCoverage = "omitted";
       }
     }
-    if (item.patchCoverage !== "included") partial++;
+    if (metadata.patchCoverage !== "included") partial++;
   }
   if (included === 0)
     throw new Error("No PR diff patches fit the summary input.");
-  return { input: JSON.stringify(input), partial };
+  return { input: JSON.stringify(input), partial, omittedFileMetadata };
 }
 
 function summaryBullets(response) {
@@ -153,12 +161,17 @@ function summaryBullets(response) {
   return bullets.map((bullet) => `- ${bullet.trim()}`);
 }
 
-function updateBody(body, bullets, partial) {
+function updateBody(body, bullets, { partial, omittedFileMetadata }) {
   const lines = [summaryStart, "## Summary", "", ...bullets];
   if (partial > 0)
     lines.push(
       "",
       `The summary uses diff excerpts. Full patches for ${partial} changed files were omitted, shortened, or unavailable.`,
+    );
+  if (omittedFileMetadata > 0)
+    lines.push(
+      "",
+      `File metadata for ${omittedFileMetadata} changed files was omitted to fit the input limit.`,
     );
   lines.push(summaryEnd);
   const block = lines.join("\n");
@@ -206,7 +219,7 @@ export async function refreshContractPrBody({
     return false;
 
   const files = await readFiles(github, url, pull.changed_files);
-  const { input, partial } = buildDiffInput(pull, files);
+  const comparison = buildDiffInput(pull, files);
   const response = await requestJson(
     request,
     "OpenAI",
@@ -225,7 +238,7 @@ export async function refreshContractPrBody({
         "Avoid claims about runtime compatibility, CI outcomes, or tests that have been run.",
         "Return bullet text without list prefixes, links, HTML, mentions, or issue references.",
       ].join(" "),
-      input,
+      input: comparison.input,
       text: {
         format: {
           type: "json_schema",
@@ -253,7 +266,7 @@ export async function refreshContractPrBody({
     latest.head.sha !== pull.head.sha
   )
     return false;
-  const body = updateBody(latest.body ?? "", bullets, partial);
+  const body = updateBody(latest.body ?? "", bullets, comparison);
   if (body === latest.body) return false;
   if (body.length > 65_536)
     throw new Error("Updated PR body exceeds the GitHub limit.");

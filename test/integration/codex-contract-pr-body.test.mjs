@@ -139,6 +139,22 @@ test("does not send a partial diff line when it exceeds the file budget", async 
   assert.ok(!input.includes("+xxxxxxxx"));
 });
 
+test("file metadata cannot crowd the source patch out of a contract-wide summary", async () => {
+  const generated = Array.from({ length: 1_138 }, (_, index) =>
+    changedFile(`schemas/codex-app-server/v2/DetailedGeneratedContractResponse${index}.json`, "+new\n-old"),
+  );
+  const files = [...generated, changedFile("src/constants.ts", pinDiff)];
+  const { prompts, run, updates } = fixture({ current: pull({ changed_files: files.length }), files });
+  await run();
+
+  const [input] = prompts;
+  assert.ok(Buffer.byteLength(JSON.stringify(input)) <= 128_000);
+  assert.ok(input.files.find(({ path }) => path === "src/constants.ts")?.patch?.includes("0.174.0"));
+  assert.ok(input.omittedFileMetadata > 0);
+  assert.equal(input.files.length + input.omittedFileMetadata, files.length);
+  assert.match(updates[0].body, new RegExp(`File metadata for ${input.omittedFileMetadata} changed files was omitted`));
+});
+
 for (const [name, event, latest] of [
   ["an unrelated event", { action: "opened", pull_request: pull() }],
   ["a bot transition", { action: "ready_for_review", pull_request: pull(), sender: { type: "Bot" } }],
