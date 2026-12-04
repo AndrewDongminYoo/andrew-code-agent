@@ -488,6 +488,13 @@ GitHub may require manual approval before CI runs on a PR created with `GITHUB_T
 Required CI and an authenticated real-Codex smoke check still gate adoption; schema equality does not prove runtime compatibility.
 See [GitHub workflow-token behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
 
+When a maintainer marks a contract draft **Ready for review**, the **Codex contract PR body** workflow reads the live PR diff and uses the OpenAI Responses API to write or replace its **Summary** section.
+It combines the generated summary with the latest PR body before posting, preserving release metadata, verification notes, and edits already present when it reads that body.
+For large diffs it prioritizes hand-maintained source and test changes, includes generated contract changes within the input limit, and identifies partial coverage in the summary.
+The workflow runs from the base branch and reads PR changes through the GitHub API.
+Set the repository's GitHub Actions secret `OPENAI_API_KEY` to enable the workflow.
+API failures leave the existing PR body available, and failed runs can be rerun from GitHub Actions.
+
 For a local comparison without modifying the adopted contract, build first and run:
 
 ```bash
