@@ -2,7 +2,7 @@ export const PRODUCT_NAME = "andrew-code-agent";
 export const PRODUCT_VERSION = "0.2.0";
 export const REQUIRED_NODE_VERSION = "24.22.3";
 export const REQUIRED_PNPM_VERSION = "12.23.0";
-export const REQUIRED_CODEX_VERSION = "0.179.0";
+export const REQUIRED_CODEX_VERSION = "0.180.0";
 
 // Digest of the two trees the Codex app-server generator owns, measured from
 // `src/generated/codex-app-server` and `schemas/codex-app-server` at the pinned
@@ -16,7 +16,7 @@ export const REQUIRED_CODEX_VERSION = "0.179.0";
 // bytes on every architecture the product supports, which is untested here
 // because only one architecture was available.
 export const REQUIRED_CODEX_CONTRACT_DIGEST =
-  "3908d61df5d47d97fa2a7a4e016c462f3d818dc35973f8387c622657d3b209be";
+  "a3fcbcac49878182c8dd2c714eb1abdaae88f4ba37853032a5d83528a7a4c3ba";
 
 // The capability names the CLI may request. `src/bundle/render.ts` refuses a
 // manifest declaring any other name, so this list and that refusal move
