@@ -94,6 +94,51 @@ test("short format commits only the proposed subject", async () => {
   });
 });
 
+test("only the git commit call receives SSH_AUTH_SOCK", async () => {
+  assert.notEqual(commitModule, null);
+  await withRepository(async (root) => {
+    // The fake socket below cannot sign, so the fixture must not try to.
+    await git(root, "config", "commit.gpgsign", "false");
+    await writeFile(join(root, "tracked.txt"), "staged\n");
+    await git(root, "add", "tracked.txt");
+    const runtime = await mkdtemp(join(tmpdir(), "andrew-agent-commit-ssh-agent-"));
+    const realGit = (await execFile("which", ["git"])).stdout.trim();
+    const logPath = join(runtime, "calls.log");
+    const wrapper = join(runtime, "git");
+    await writeFile(wrapper, `#!${process.execPath}
+const { spawnSync } = require("node:child_process");
+const { appendFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(logPath)}, JSON.stringify([args[2], process.env.SSH_AUTH_SOCK ?? null]) + "\\n");
+const result = spawnSync(${JSON.stringify(realGit)}, args, { stdio: "inherit" });
+process.exit(result.status ?? 1);
+`);
+    await chmod(wrapper, 0o700);
+    const originalPath = process.env.PATH;
+    const originalSocket = process.env.SSH_AUTH_SOCK;
+    process.env.PATH = `${runtime}:${originalPath}`;
+    process.env.SSH_AUTH_SOCK = "/nonexistent/agent.sock";
+    try {
+      const code = await commitModule.commitCommand(root, output(), {
+        async propose() { return { subject: "fix: update fixture", summary: "Updates the fixture." }; },
+        async authorize() { return true; },
+      });
+      assert.equal(code, 0);
+      const calls = (await readFile(logPath, "utf8")).trimEnd().split("\n").map((line) => JSON.parse(line));
+      const commits = calls.filter(([command]) => command === "commit");
+      const others = calls.filter(([command]) => command !== "commit");
+      assert.deepEqual(commits, [["commit", "/nonexistent/agent.sock"]]);
+      assert.ok(others.length > 0);
+      assert.deepEqual(others.filter(([, socket]) => socket !== null), []);
+    } finally {
+      process.env.PATH = originalPath;
+      if (originalSocket === undefined) delete process.env.SSH_AUTH_SOCK;
+      else process.env.SSH_AUTH_SOCK = originalSocket;
+      await rm(runtime, { recursive: true, force: true });
+    }
+  });
+});
+
 test("commit accepts repository rules at 64 KiB", async () => {
   assert.notEqual(commitModule, null);
   await withRepository(async (root) => {

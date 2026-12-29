@@ -19,6 +19,9 @@ export class GitProcessError extends Error {
 }
 
 export interface GitProcessOptions {
+  // Exposes the SSH agent socket so that Git can sign with a loaded SSH key.
+  // Hooks inherit it too, so only the call that creates a commit sets this.
+  readonly allowSshAgent?: boolean;
   readonly isolateConfig?: boolean;
 }
 
@@ -64,6 +67,9 @@ function gitEnvironment(options: GitProcessOptions): NodeJS.ProcessEnv {
     HOME: process.env.HOME,
     PATH: process.env.PATH,
     TMPDIR: process.env.TMPDIR,
+    ...(options.allowSshAgent
+      ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }
+      : {}),
     GIT_OPTIONAL_LOCKS: "0",
     GIT_NO_REPLACE_OBJECTS: "1",
     ...(options.isolateConfig
