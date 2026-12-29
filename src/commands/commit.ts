@@ -162,12 +162,11 @@ export async function commitCommand(
         mode: 0o600,
       });
       commitAttempted = true;
-      await executeGit(snapshot.repositoryRoot, [
-        "commit",
-        "--quiet",
-        "--file",
-        messagePath,
-      ]);
+      await executeGit(
+        snapshot.repositoryRoot,
+        ["commit", "--quiet", "--file", messagePath],
+        { allowSshAgent: true },
+      );
     } finally {
       await rm(messageDirectory, { recursive: true, force: true });
     }
